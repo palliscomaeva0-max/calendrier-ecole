@@ -1,0 +1,30 @@
+/* Calendrier école : ce qui s'ajoute au style commun. Cours en bordeaux, présences en or, examens en vrai rouge. */
+:root { --exam:#D0021B; }
+.carte .label { padding:0 14px 0 calc(14px + .24em); }
+.prochain { font-family:'Bodoni Moda', serif; font-size:27px; line-height:1.2; font-variation-settings:'opsz' 18; color:var(--bx); margin-top:12px; padding:0 18px; text-wrap:balance; }
+.sous.serre { margin-top:2px; }
+.compte { margin-top:12px; font-family:'Bodoni Moda', serif; font-style:italic; font-size:17px; font-variation-settings:'opsz' 14; color:var(--ink); }
+.rouge-c .label, .rouge-c .prochain, .rouge-n { color:var(--exam); }
+.prochain-ex { display:block; width:100%; margin-top:16px; padding:6px 30px; text-align:center; font-size:15.5px; line-height:1.4; color:var(--exam); text-wrap:balance; } .prochain-ex b { font-weight:600; }
+.nav .script { min-width:230px; font-size:34px; }
+
+.cal.ecole { margin-top:12px; } .cal.ecole > button { height:52px; }
+.cal.ecole b { width:32px; height:32px; margin:3px auto 0; padding:0; display:flex; align-items:center; justify-content:center; border-radius:50%; color:#857C7E; border:1px solid transparent; }
+.cal.ecole .plein b { color:var(--bx); font-weight:700; } .cal.ecole .auj b { border-color:var(--or); color:var(--ink); }
+.cal.ecole .exa b { background:var(--exam); border-color:var(--exam); color:#FFFFFF; font-weight:700; } .cal.ecole .choisi { border-top:2px solid var(--bx); } .cal.ecole .choisi b { margin-top:2px; }
+.cal.ecole .pts { margin-top:3px; } i.c { background:var(--bx); } i.la { background:var(--or); } i.ex { background:var(--exam); }
+
+.cours { padding:9px 0; } .cours .txt { padding:2px 0; } .cours .txt span { display:block; } .cours .petit { margin-top:1px; }
+.quand { width:40px; flex:none; text-align:center; } .quand b { display:block; font-family:'Bodoni Moda', serif; font-weight:500; font-size:22px; line-height:1.1; font-variation-settings:'opsz' 11; color:var(--bx); } .quand i { font-style:normal; font-size:13px; color:var(--mute); }
+.etq { font-size:12.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; } .exam .etq, .exam .n, .exam .quand b { color:var(--exam); } .exam .n { font-weight:500; }
+.exam.fait .n, .exam.fait .quand b { color:var(--mute); } .jx { flex:none; font-size:14.5px; color:var(--exam); white-space:nowrap; } .fait .jx { color:var(--mute); }
+.rond { width:28px; height:28px; font-family:'Bodoni Moda', serif; font-size:15px; line-height:1; text-align:center; padding:0; } .rond::after { inset:-10px -9px; }
+.avenir .entete { color:var(--mute); } .avenir .op:not(.exam) .n { color:var(--mute); }
+
+.jauge u { position:absolute; top:-5px; width:1px; height:11px; background:var(--bx); } .carte .petit { padding:0 20px; text-wrap:balance; } .haut-p { margin-top:14px; }
+.vues { margin-top:22px; }
+.matiere { display:block; width:100%; padding:14px 0 12px; } .haut-m { display:flex; justify-content:space-between; align-items:baseline; gap:14px; } .haut-m .n { font-size:17px; line-height:1.3; } .haut-m .chiffre { color:var(--bx); } .haut-m em { font-family:'Jost', sans-serif; font-style:normal; font-weight:400; font-size:14px; color:var(--mute); }
+.matiere .barre { display:block; margin-top:10px; } .matiere + .op { padding-left:14px; } .liste .matiere ~ .op { padding-left:14px; }
+.nom-cours { margin:20px 30px 0; text-align:center; font-family:'Bodoni Moda', serif; font-size:26px; line-height:1.25; font-variation-settings:'opsz' 18; color:var(--bx); text-wrap:balance; } .nom-cours.rouge-n { color:var(--exam); } .nom-cours + .champ { margin-top:18px; }
+.ligne-menu { width:100%; } .ligne-menu .txt span { display:block; }
+.astuce { margin:22px 30px 0; padding:14px 16px; border:1px solid var(--or); text-align:center; font-size:15.5px; line-height:1.45; }
