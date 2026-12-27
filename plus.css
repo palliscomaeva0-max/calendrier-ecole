@@ -1,5 +1,5 @@
-/* Calendrier école : ce qui s'ajoute au style commun. Cours en bordeaux, présences en or, examens en vrai rouge. */
-:root { --exam:#D0021B; }
+/* Calendrier école : ce qui s'ajoute au style commun. Cours en bordeaux, présences en or, examens en vrai rouge, vacances en trait doré. */
+:root { --exam:#D0021B; --dore:#8A6A38; }
 .carte .label { padding:0 14px 0 calc(14px + .24em); }
 .prochain { font-family:'Bodoni Moda', serif; font-size:27px; line-height:1.2; font-variation-settings:'opsz' 18; color:var(--bx); margin-top:12px; padding:0 18px; text-wrap:balance; }
 .sous.serre { margin-top:2px; }
@@ -10,6 +10,7 @@
 
 .cal.ecole { margin-top:12px; } .cal.ecole > button { height:52px; }
 .cal.ecole b { width:32px; height:32px; margin:3px auto 0; padding:0; display:flex; align-items:center; justify-content:center; border-radius:50%; color:#857C7E; border:1px solid transparent; }
+.cal.ecole .vac { border-top:2px solid var(--or); } .cal.ecole .vac b { margin-top:2px; font-style:italic; color:var(--dore); } .legende i.vc { width:14px; height:2px; border-radius:0; background:var(--or); vertical-align:4px; }
 .cal.ecole .plein b { color:var(--bx); font-weight:700; } .cal.ecole .auj b { border-color:var(--or); color:var(--ink); }
 .cal.ecole .exa b { background:var(--exam); border-color:var(--exam); color:#FFFFFF; font-weight:700; } .cal.ecole .choisi { border-top:2px solid var(--bx); } .cal.ecole .choisi b { margin-top:2px; }
 .cal.ecole .pts { margin-top:3px; } i.c { background:var(--bx); } i.la { background:var(--or); } i.ex { background:var(--exam); }
@@ -18,6 +19,8 @@
 .quand { width:40px; flex:none; text-align:center; } .quand b { display:block; font-family:'Bodoni Moda', serif; font-weight:500; font-size:22px; line-height:1.1; font-variation-settings:'opsz' 11; color:var(--bx); } .quand i { font-style:normal; font-size:13px; color:var(--mute); }
 .etq { font-size:12.5px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; } .exam .etq, .exam .n, .exam .quand b { color:var(--exam); } .exam .n { font-weight:500; }
 .exam.fait .n, .exam.fait .quand b { color:var(--mute); } .jx { flex:none; font-size:14.5px; color:var(--exam); white-space:nowrap; } .fait .jx { color:var(--mute); }
+.conge .n, .conge .quand b, .conge .jx { color:var(--dore); } .conge .n { font-weight:500; } .conge .txt .petit { display:block; } .conge.fait .n, .conge.fait .quand b, .conge.fait .jx { color:var(--mute); }
+.en-conge { display:block; width:100%; margin-top:16px; padding:6px 30px 0; text-align:center; font-size:15.5px; line-height:1.4; color:var(--dore); text-wrap:balance; } .en-conge b { font-weight:600; }
 .rond { width:28px; height:28px; font-family:'Bodoni Moda', serif; font-size:15px; line-height:1; text-align:center; padding:0; } .rond::after { inset:-10px -9px; }
 .avenir .entete { color:var(--mute); } .avenir .op:not(.exam) .n { color:var(--mute); }
 

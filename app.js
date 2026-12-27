@@ -1,8 +1,8 @@
 /* Calendrier école : les cours, les présences à cocher, les examens en rouge.
    Tout ce que la personne coche ou ajoute reste sur son téléphone.
-   Essais : ?photo&demo&jour=2027-01-05&heure=12:00&onglet=calendrier|presences|examens&mois=2027-02 */
+   Essais : ?photo&demo&jour=2027-01-05&heure=12:00&onglet=calendrier|presences|examens|vacances&mois=2027-02 */
 'use strict';
-const VERSION = '1.0';
+const VERSION = '1.1';
 const Q = new URLSearchParams(location.search);
 const CLE = Q.get('cle') || 'calendrier-ecole';
 const DEMO = Q.has('demo');
@@ -10,6 +10,8 @@ const NB = '\u00a0';
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const C = COURS.map(([d, a, z, m, n, x]) => ({ id: d + '-' + a.replace(':', ''), d, a, z, m, n, x: !!x, nom: NOMS[m] }));
+/* Vacances, jours fériés et soirs habituels sans cours : premier jour, dernier jour, nom */
+const G = CONGES.map(([d, f, nom]) => ({ d, f, nom, long: d !== f }));
 const TOTAL = C.reduce((s, c) => s + c.n, 0);
 const MINIMUM = Math.ceil(TOTAL * 2 / 3);
 
@@ -22,6 +24,10 @@ const moment = (d, h) => new Date(d + 'T' + (h || '23:59') + ':00');
 const heure = t => { const [a, b] = t.split(':'); return Number(a) + NB + 'h' + (b === '00' ? '' : NB + b); };
 const jourLong = s => { const d = midi(s); return JOURS[d.getDay()] + ' ' + d.getDate() + (d.getDate() === 1 ? 'er' : '') + ' ' + MOIS[d.getMonth()]; };
 const jourCourt = s => { const d = midi(s); return JOURS[d.getDay()].slice(0, 3) + '. ' + d.getDate() + (d.getDate() === 1 ? 'er' : '') + ' ' + MOIS[d.getMonth()]; };
+const jourMois = s => { const d = midi(s); return d.getDate() + (d.getDate() === 1 ? 'er' : '') + ' ' + MOIS[d.getMonth()]; };
+const conge = d => G.find(g => g.d <= d && d <= g.f);
+const periode = g => !g.long ? jourMois(g.d) : 'du ' + (g.d.slice(0, 7) === g.f.slice(0, 7) ? midi(g.d).getDate() + (midi(g.d).getDate() === 1 ? 'er' : '') : jourMois(g.d)) + ' au ' + jourMois(g.f);
+const reprise = g => C.find(c => c.d > g.f);
 const moisLong = mo => MOIS[Number(mo.slice(5)) - 1] + ' ' + mo.slice(0, 4);
 const ecart = s => Math.round((midi(s) - midi(iso(maintenant()))) / 864e5);
 const dans = s => { const n = ecart(s); return n === 0 ? 'aujourd’hui' : n === 1 ? 'demain' : n === -1 ? 'hier' : n > 0 ? 'dans ' + n + ' jours' : 'il y a ' + -n + ' jours'; };
@@ -80,6 +86,10 @@ const ligneExamen = (e, long) => {
   const p = examenPasse(e);
   return `<div class="op cours exam${p ? ' fait' : ''}">${quand(e.d)}<button class="txt" data-a="examen" data-v="${e.id}">${long ? '' : '<span class="etq">Examen</span>'}<span class="n">${esc(e.nom)}</span><span class="petit">${[long ? MOIS[midi(e.d).getMonth()] : '', horaire(e), e.bouge ? 'date changée' : ''].filter(Boolean).join(' · ')}</span></button>${long ? `<span class="jx">${p ? 'passé' : dans(e.d)}</span>` : ''}</div>`;
 };
+const ligneConge = (g, d, long) => {
+  const auj = iso(maintenant()), p = g.f < auj, r = long && g.long && reprise(g);
+  return `<div class="op cours conge${long && p ? ' fait' : ''}">${quand(d)}<span class="txt"><span class="n">${esc(g.nom)}</span><span class="petit">${periode(g)}</span>${r ? `<span class="petit">reprise le ${jourLong(r.d)}</span>` : ''}</span>${long && !p ? `<span class="jx">${g.d <= auj ? 'en ce moment' : dans(g.d)}</span>` : ''}</div>`;
+};
 const marque = '<div class="marque-ligne"><div class="marque">CALENDRIER ÉCOLE</div><button class="points" data-a="menu" aria-label="Réglages"><i></i><i></i><i></i></button></div>';
 
 /* ---------- les 3 pages ---------- */
@@ -97,23 +107,28 @@ function pageCalendrier() {
   const ex = examens().find(e => !examenPasse(e));
   const der = passes().filter(fini).pop();
   const rappel = der && !S.p[der.id] && ecart(der.d) > -8 ? `<div class="lien-rappel"><button data-a="onglet" data-v="presences">Étais-tu au cours ${ecart(der.d) === 0 ? 'de ce soir' : 'de ' + jourLong(der.d)} ? ›</button></div>` : '';
+  const vac = suite && !commence(suite) && conge(auj);
+  const enConge = vac && vac.long ? `<button class="en-conge" data-a="onglet" data-v="vacances"><b>${esc(vac.nom)}</b><br>jusqu’au ${jourLong(vac.f)}</button>` : '';
   const mo = V.mois, d1 = midi(mo + '-01'), nb = new Date(d1.getFullYear(), d1.getMonth() + 1, 0).getDate(), creux = (d1.getDay() + 6) % 7;
   let cases = 'LMMJVSD'.split('').map(l => `<i>${l}</i>`).join('') + '<span></span>'.repeat(creux);
   for (let j = 1; j <= nb; j++) {
-    const d = mo + '-' + deux(j), l = duJour(d), cours = l.filter(o => o.t === 'cours'), exam = l.some(o => o.t === 'examen' || estExamen(o.c));
+    const d = mo + '-' + deux(j), l = duJour(d), cours = l.filter(o => o.t === 'cours'), g = conge(d), exam = l.some(o => o.t === 'examen' || estExamen(o.c));
     const la = cours.length && cours.every(o => S.p[o.c.id] === 1);
-    cases += `<button data-a="jour" data-v="${d}" class="${[l.length ? 'plein' : '', exam ? 'exa' : '', d === auj ? 'auj' : '', d === V.jour ? 'choisi' : ''].join(' ').trim()}" aria-label="${jourLong(d)}${exam ? ', examen' : l.length ? ', cours' : ''}"><b>${j}</b><span class="pts">${cours.length ? `<i class="${la ? 'la' : 'c'}"></i>` : ''}</span></button>`;
+    cases += `<button data-a="jour" data-v="${d}" class="${[g ? 'vac' : '', l.length ? 'plein' : '', exam ? 'exa' : '', d === auj ? 'auj' : '', d === V.jour ? 'choisi' : ''].join(' ').trim()}" aria-label="${jourLong(d)}${exam ? ', examen' : l.length ? ', cours' : g ? ', ' + esc(g.nom) : ''}"><b>${j}</b><span class="pts">${cours.length ? `<i class="${la ? 'la' : 'c'}"></i>` : ''}</span></button>`;
   }
   const jours = V.jour ? [V.jour] : Array.from({ length: nb }, (_, i) => mo + '-' + deux(i + 1));
   const items = jours.flatMap(duJour);
-  const liste = items.map(o => o.t === 'cours' ? ligneCours(o.c) : ligneExamen(o.e)).join('');
+  const liste = jours.map((d, i) => {
+    const g = conge(d);
+    return (g && (g.d === d || i === 0) ? ligneConge(g, d) : '') + duJour(d).map(o => o.t === 'cours' ? ligneCours(o.c) : ligneExamen(o.e)).join('');
+  }).join('');
   const pied = V.jour
     ? `<div class="boutons"><button class="btn" data-a="nouvel-examen" data-v="${V.jour}">+ EXAMEN CE JOUR-LÀ</button><button class="btn gris" data-a="tout-le-mois">TOUT LE MOIS</button></div>` : '';
-  return `${marque}${installer()}${carte}${ex && !(suite && ex.id === suite.id) ? `<button class="prochain-ex" data-a="onglet" data-v="examens">Prochain examen ${dans(ex.d)}<br><b>${esc(ex.nom)}</b></button>` : ''}${rappel}
+  return `${marque}${installer()}${carte}${enConge}${ex && !(suite && ex.id === suite.id) ? `<button class="prochain-ex" data-a="onglet" data-v="examens">Prochain examen ${dans(ex.d)}<br><b>${esc(ex.nom)}</b></button>` : ''}${rappel}
     <div class="section"><div class="nav"><button class="fl" data-a="mois" data-v="-1" aria-label="Mois précédent">‹</button><span class="script">${maj(moisLong(mo))}</span><button class="fl" data-a="mois" data-v="1" aria-label="Mois suivant">›</button></div></div>
     <div class="cal ecole">${cases}</div>
-    <div class="legende"><span><i class="c"></i>cours</span><span><i class="la"></i>j’étais là</span><span><i class="ex"></i>examen</span></div>
-    <div class="liste"><div class="entete"><span>${V.jour ? maj(jourLong(V.jour)) : 'Les cours de ' + MOIS[d1.getMonth()]}</span><span class="v">${V.jour ? '' : items.length || ''}</span></div>${liste || `<div class="vide">${V.jour ? 'Pas de cours ce jour-là.' : 'Pas de cours ce mois-ci.'}</div>`}</div>${pied}`;
+    <div class="legende"><span><i class="c"></i>cours</span><span><i class="la"></i>j’étais là</span><span><i class="ex"></i>examen</span><span><i class="vc"></i>pas de cours</span></div>
+    <div class="liste"><div class="entete"><span>${V.jour ? maj(jourLong(V.jour)) : 'Les cours ' + (/^[ao]/.test(MOIS[d1.getMonth()]) ? 'd’' : 'de ') + MOIS[d1.getMonth()]}</span><span class="v">${V.jour ? '' : items.length || ''}</span></div>${liste || `<div class="vide">${V.jour ? 'Pas de cours ce jour-là.' : 'Pas de cours ce mois-ci.'}</div>`}</div>${pied}`;
 }
 
 function pagePresences() {
@@ -155,7 +170,18 @@ function pageExamens() {
     <div class="note">Dates soulignées sur ton horaire du 23 septembre 2026 : sauf exception, l’examen tombe à la dernière séance du cours. Si une date change, touche l’examen.</div>`;
 }
 
-const PAGES = { calendrier: ['Calendrier', pageCalendrier], presences: ['Présences', pagePresences], examens: ['Examens', pageExamens] };
+function pageVacances() {
+  const auj = iso(maintenant()), av = G.filter(g => g.f >= auj), pa = G.filter(g => g.f < auj).reverse();
+  const ici = av.find(g => g.long && g.d <= auj), suiv = av.find(g => g.long && g.d > auj), r = ici && reprise(ici);
+  const intro = ici ? `Pas de cours jusqu’au ${jourLong(ici.f)}.${r ? ` Reprise le ${jourLong(r.d)}.` : ''}` : suiv ? `Prochaines vacances ${dans(suiv.d)}.` : '';
+  return `${marque}<div class="tete"><div class="script">Mes vacances</div></div>
+    ${intro ? `<div class="intro">${intro}</div>` : ''}
+    <div class="liste"><div class="entete"><span>À venir</span></div>${av.map(g => ligneConge(g, g.d, true)).join('') || '<div class="vide">Plus de vacances avant la fin des cours.</div>'}</div>
+    ${pa.length ? `<div class="liste"><div class="entete"><span>Passées</span></div>${pa.map(g => ligneConge(g, g.d, true)).join('')}</div>` : ''}
+    <div class="note">Les vacances viennent du règlement 2026-2027 de ton centre. «${NB}Pas de cours${NB}» : un lundi où ton horaire du 23 septembre 2026 ne prévoit rien.</div>`;
+}
+
+const PAGES = { calendrier: ['Calendrier', pageCalendrier], presences: ['Présences', pagePresences], examens: ['Examens', pageExamens], vacances: ['Vacances', pageVacances] };
 function dessiner(haut) {
   $('#app').innerHTML = `<div class="page ${V.onglet}">${PAGES[V.onglet][1]()}</div>`;
   $('#tabs').innerHTML = Object.entries(PAGES).map(([k, [n]]) => `<button class="tab ${k === V.onglet ? 'actif' : ''}" data-a="onglet" data-v="${k}">${n}</button>`).join('');
@@ -200,7 +226,7 @@ function feuilleMenu() {
   const base = 'webcal://' + (location.host || 'exemple.be') + location.pathname.replace(/[^/]*$/, '');
   const l = (t, p, a) => `<${a.startsWith('href') ? 'a' : 'button'} class="op ligne-menu" ${a}><span class="txt"><span class="n">${t}</span><span class="petit">${p}</span></span><span class="fleche">›</span></${a.startsWith('href') ? 'a' : 'button'}>`;
   ouvrir(`${tete('Réglages')}<div class="liste"><div class="entete"><span>Dans le Calendrier de l’iPhone</span></div>
-    ${l('Ajouter mes cours', `Touche, puis «${NB}S’abonner${NB}»`, `href="${base}cours.ics"`)}${l('Ajouter mes examens', 'Dans un calendrier à part, en rouge', `href="${base}examens.ics"`)}
+    ${l('Ajouter mes cours', `Touche, puis «${NB}S’abonner${NB}»`, `href="${base}cours.ics"`)}${l('Ajouter mes examens', 'Dans un calendrier à part, en rouge', `href="${base}examens.ics"`)}${l('Ajouter mes vacances', 'Dans un calendrier à part, en doré', `href="${base}conges.ics"`)}
     <div class="entete"><span>Mes coches et mes examens</span></div>
     ${l('Sauvegarder', 'Un fichier à garder dans Fichiers', 'data-a="sauver"')}${l('Restaurer', 'Reprendre une sauvegarde', 'data-a="restaurer"')}</div>
     <div class="note">Tout ce que tu coches reste sur ton téléphone.<br>Horaire du 23 septembre 2026. Version ${VERSION}.</div><input type="file" id="fichier" accept=".json,application/json" hidden>`);
