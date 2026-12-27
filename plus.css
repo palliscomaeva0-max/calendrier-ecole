@@ -1,4 +1,4 @@
-/* Calendrier école : ce qui s'ajoute au style commun. Cours en bordeaux, présences en or, examens en vrai rouge, vacances en trait doré. */
+/* Calendrier école : ce qui s'ajoute au style commun. Cours en bordeaux, présences en or, examens en vrai rouge, jours sans cours entourés d'or. */
 :root { --exam:#D0021B; --dore:#8A6A38; }
 .carte .label { padding:0 14px 0 calc(14px + .24em); }
 .prochain { font-family:'Bodoni Moda', serif; font-size:27px; line-height:1.2; font-variation-settings:'opsz' 18; color:var(--bx); margin-top:12px; padding:0 18px; text-wrap:balance; }
@@ -9,11 +9,14 @@
 .nav .script { min-width:230px; font-size:34px; }
 
 .cal.ecole { margin-top:12px; } .cal.ecole > button { height:52px; }
-.cal.ecole b { width:32px; height:32px; margin:3px auto 0; padding:0; display:flex; align-items:center; justify-content:center; border-radius:50%; color:#857C7E; border:1px solid transparent; }
-.cal.ecole .vac { border-top:2px solid var(--or); } .cal.ecole .vac b { margin-top:2px; font-style:italic; color:var(--dore); } .legende i.vc { width:14px; height:2px; border-radius:0; background:var(--or); vertical-align:4px; }
-.cal.ecole .plein b { color:var(--bx); font-weight:700; } .cal.ecole .auj b { border-color:var(--or); color:var(--ink); }
-.cal.ecole .exa b { background:var(--exam); border-color:var(--exam); color:#FFFFFF; font-weight:700; } .cal.ecole .choisi { border-top:2px solid var(--bx); } .cal.ecole .choisi b { margin-top:2px; }
-.cal.ecole .pts { margin-top:3px; } i.c { background:var(--bx); } i.la { background:var(--or); } i.ex { background:var(--exam); }
+.cal.ecole b { width:30px; height:30px; margin:6px auto 0; padding:0; display:flex; align-items:center; justify-content:center; border-radius:50%; color:#857C7E; border:1px solid transparent; }
+/* Jours sans cours : un contour doré qui entoure les jours eux-mêmes, fermé à chaque bout de semaine. Jamais un trait entre 2 semaines, il semblait souligner celle d'avant. */
+.cal.ecole .vac { border-top:1px solid var(--hair); } .cal.ecole .vac.auj b { width:26px; height:26px; margin-top:8px; }
+.cal.ecole .vac::before { content:''; position:absolute; top:4px; left:0; right:0; height:34px; border:solid var(--or); border-width:1px 0; } .cal.ecole .vd::before { left:6px; border-left-width:1px; border-radius:18px 0 0 18px; } .cal.ecole .vf::before { right:6px; border-right-width:1px; border-radius:0 18px 18px 0; } .cal.ecole .vd.vf::before { border-radius:18px; }
+.cal.ecole .vac b { position:relative; font-style:italic; color:var(--dore); } .legende i.vc { width:18px; height:10px; border-radius:5px; border:1px solid var(--or); vertical-align:-1px; }
+.cal.ecole .plein b { color:var(--bx); font-weight:700; } .cal.ecole .auj b { border-color:var(--bx); color:var(--ink); }
+.cal.ecole .exa b { background:var(--exam); border-color:var(--exam); color:#FFFFFF; font-weight:700; } .cal.ecole .choisi b { border:2px solid var(--bx); }
+.cal.ecole .pts { margin-top:2px; } i.c { background:var(--bx); } i.la { background:var(--or); } i.ex { background:var(--exam); }
 
 .cours { padding:9px 0; } .cours .txt { padding:2px 0; } .cours .txt span { display:block; } .cours .petit { margin-top:1px; }
 .quand { width:40px; flex:none; text-align:center; } .quand b { display:block; font-family:'Bodoni Moda', serif; font-weight:500; font-size:22px; line-height:1.1; font-variation-settings:'opsz' 11; color:var(--bx); } .quand i { font-style:normal; font-size:13px; color:var(--mute); }

@@ -1,7 +1,7 @@
 /* Calendrier école : fonctionnement sans internet.
    Changer VERSION à chaque mise en ligne : le téléphone prend alors la nouvelle version à l'ouverture suivante.
    D'autres applis vivent à la même adresse : on ne touche qu'aux réserves qui commencent par « ce- ». */
-const VERSION = 'ce-2026-12-27-3';
+const VERSION = 'ce-2026-12-27-4';
 const POLICES = 'ce-polices';
 const FICHIERS = ['./', 'index.html', 'base.css', 'plus.css', 'cours.js', 'app.js', 'manifest.webmanifest',
   'icones/apple-touch-icon.png', 'icones/icone-192.png', 'icones/icone-512.png'];

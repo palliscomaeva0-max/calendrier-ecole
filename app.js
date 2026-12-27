@@ -2,7 +2,7 @@
    Tout ce que la personne coche ou ajoute reste sur son téléphone.
    Essais : ?photo&demo&jour=2027-01-05&heure=12:00&onglet=calendrier|presences|examens|vacances&mois=2027-02 */
 'use strict';
-const VERSION = '1.2';
+const VERSION = '1.3';
 const Q = new URLSearchParams(location.search);
 const CLE = Q.get('cle') || 'calendrier-ecole';
 const DEMO = Q.has('demo');
@@ -114,7 +114,7 @@ function pageCalendrier() {
   for (let j = 1; j <= nb; j++) {
     const d = mo + '-' + deux(j), l = duJour(d), cours = l.filter(o => o.t === 'cours'), g = conge(d), exam = l.some(o => o.t === 'examen' || estExamen(o.c));
     const la = cours.length && cours.every(o => S.p[o.c.id] === 1);
-    cases += `<button data-a="jour" data-v="${d}" class="${[g ? 'vac' : '', l.length ? 'plein' : '', exam ? 'exa' : '', d === auj ? 'auj' : '', d === V.jour ? 'choisi' : ''].join(' ').trim()}" aria-label="${jourLong(d)}${exam ? ', examen' : l.length ? ', cours' : g ? ', ' + esc(g.nom) : ''}"><b>${j}</b><span class="pts">${cours.length ? `<i class="${la ? 'la' : 'c'}"></i>` : ''}</span></button>`;
+    cases += `<button data-a="jour" data-v="${d}" class="${[g ? 'vac' : '', g && (d === g.d || j === 1 || midi(d).getDay() === 1) ? 'vd' : '', g && (d === g.f || j === nb || midi(d).getDay() === 0) ? 'vf' : '', l.length ? 'plein' : '', exam ? 'exa' : '', d === auj ? 'auj' : '', d === V.jour ? 'choisi' : ''].join(' ').trim()}" aria-label="${jourLong(d)}${exam ? ', examen' : l.length ? ', cours' : g ? ', ' + esc(g.nom) : ''}"><b>${j}</b><span class="pts">${cours.length ? `<i class="${la ? 'la' : 'c'}"></i>` : ''}</span></button>`;
   }
   const jours = V.jour ? [V.jour] : Array.from({ length: nb }, (_, i) => mo + '-' + deux(i + 1));
   const items = jours.flatMap(duJour);
@@ -292,4 +292,9 @@ vuLe = iso(maintenant());
 V.mois = Q.get('mois') || moisUtile(); V.jour = Q.get('j') || ''; V.vue = Q.get('vue') || 'date'; V.onglet = PAGES[Q.get('onglet')] ? Q.get('onglet') : 'calendrier';
 dessiner(true);
 if (Q.get('ouvre') === 'cours') feuilleCours(Q.get('id')); else if (Q.get('ouvre') === 'examen') feuilleExamen(Q.get('id') || ''); else if (Q.get('ouvre') === 'menu') feuilleMenu();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+/* Une nouvelle version s'affiche d'elle-même dès qu'elle est arrivée, sauf si une feuille est ouverte */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const avait = !!navigator.serviceWorker.controller; let fait = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avait && !fait && !V.feuille) { fait = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) r.update().catch(() => {}); })).catch(() => {});
+}
