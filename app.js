@@ -1,8 +1,8 @@
 /* Calendrier école : les cours, les présences à cocher, les examens en rouge.
    Tout ce que la personne coche ou ajoute reste sur son téléphone.
-   Essais : ?photo&demo&jour=2027-01-05&heure=12:00&onglet=calendrier|presences|examens|vacances&mois=2027-02 */
+   Essais : ?photo&demo&jour=2027-01-05&heure=12:00&onglet=calendrier|presences|examens|tfe|vacances&mois=2027-02 */
 'use strict';
-const VERSION = '1.3';
+const VERSION = '1.4';
 const Q = new URLSearchParams(location.search);
 const CLE = Q.get('cle') || 'calendrier-ecole';
 const DEMO = Q.has('demo');
@@ -36,13 +36,19 @@ const maj = s => s.charAt(0).toUpperCase() + s.slice(1);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 /* ---------- ce qui reste sur le téléphone ----------
-   p : { idCours: 1 (j'étais là) ou 2 (absence justifiée) }, ex : examens ajoutés, dep : examens de l'horaire déplacés */
-const vide = () => ({ v: 1, p: {}, ex: [], dep: {} });
+   p : { idCours: 1 (j'étais là) ou 2 (absence justifiée) }, ex : examens ajoutés, dep : examens de l'horaire déplacés,
+   t : le TFE { f: étapes faites, pages, sujet, def: date de la défense } */
+const vide = () => ({ v: 1, p: {}, ex: [], dep: {}, t: { f: {}, pages: 0, sujet: '', def: null } });
 const propre = o => {
   const s = vide(); if (!o || typeof o !== 'object') return s;
   const bon = x => x && /^\d{4}-\d\d-\d\d$/.test(x.d) && (!x.a || /^\d\d:\d\d$/.test(x.a));
   for (const c of C) { const v = o.p && o.p[c.id]; if (v === 1 || v === 2) s.p[c.id] = v; const e = o.dep && o.dep[c.id]; if (c.x && bon(e)) s.dep[c.id] = { d: e.d, a: e.a || '' }; }
   if (Array.isArray(o.ex)) s.ex = o.ex.filter(e => bon(e) && e.nom).map(e => ({ id: String(e.id), nom: String(e.nom).slice(0, 80), d: e.d, a: e.a || '' }));
+  const t = o.t && typeof o.t === 'object' ? o.t : {};
+  for (const e of TFE) for (const [id] of e.pas) if (t.f && t.f[id] === 1) s.t.f[id] = 1;
+  if (Number.isInteger(t.pages) && t.pages > 0) s.t.pages = Math.min(t.pages, 500);
+  if (typeof t.sujet === 'string') s.t.sujet = t.sujet.slice(0, 240);
+  if (bon(t.def)) s.t.def = { d: t.def.d, a: t.def.a || '' };
   return s;
 };
 let S = vide();
@@ -60,14 +66,21 @@ const examens = () => [
   ...S.ex.map(e => ({ id: e.id, nom: e.nom, d: e.d, a: e.a, z: '', horaire: false }))
 ].sort((x, y) => (x.d + (x.a || '99')).localeCompare(y.d + (y.a || '99')));
 const examenPasse = e => e.d < iso(maintenant()) || (e.d === iso(maintenant()) && e.a && moment(e.d, e.z || e.a) <= maintenant());
+/* TFE : la défense n'a pas de date tant que Maëva ne l'a pas notée */
+const echeances = () => TFE.map(e => e.id === 'defense' && S.t.def ? { ...e, d: S.t.def.d, a: S.t.def.a } : e);
+const faites = e => e.pas.filter(p => S.t.f[p[0]]).length;
+const complet = e => faites(e) === e.pas.length;
+const tfePasse = e => !!e.d && (e.d < iso(maintenant()) || (e.d === iso(maintenant()) && !!e.z && moment(e.d, e.z) <= maintenant()));
+const prochaineTfe = () => { const av = echeances().filter(e => !tfePasse(e)); return av.find(e => !complet(e)) || av[0]; };
 /* Tout ce qui tombe un jour donné : les cours, puis les examens qui ne sont pas à leur place dans l'horaire */
 const duJour = d => [
   ...C.filter(c => c.d === d).map(c => ({ t: 'cours', a: c.a, c })),
-  ...examens().filter(e => e.d === d && (!e.horaire || e.bouge)).map(e => ({ t: 'examen', a: e.a || '00:00', e }))
+  ...examens().filter(e => e.d === d && (!e.horaire || e.bouge)).map(e => ({ t: 'examen', a: e.a || '00:00', e })),
+  ...echeances().filter(e => e.d === d).map(e => ({ t: 'tfe', a: e.a || '98:00', e }))
 ].sort((x, y) => x.a.localeCompare(y.a));
 
 /* ---------- petits morceaux d'écran ---------- */
-const V = { onglet: 'calendrier', mois: '', jour: '', vue: 'date', ouvertes: {}, avant: null, feuille: null };
+const V = { onglet: 'calendrier', mois: '', jour: '', vue: 'date', ouvertes: {}, tfe: {}, avant: null, feuille: null };
 const $ = s => document.querySelector(s);
 const COCHE = '<svg width="11" height="9" viewBox="0 0 11 9" aria-hidden="true"><path d="M1 4.6 4 7.6 10 1" fill="none" stroke="#FFFFFF" stroke-width="1.6"/></svg>';
 const rond = c => {
@@ -86,13 +99,14 @@ const ligneExamen = (e, long) => {
   const p = examenPasse(e);
   return `<div class="op cours exam${p ? ' fait' : ''}">${quand(e.d)}<button class="txt" data-a="examen" data-v="${e.id}">${long ? '' : '<span class="etq">Examen</span>'}<span class="n">${esc(e.nom)}</span><span class="petit">${[long ? MOIS[midi(e.d).getMonth()] : '', horaire(e), e.bouge ? 'date changée' : ''].filter(Boolean).join(' · ')}</span></button>${long ? `<span class="jx">${p ? 'passé' : dans(e.d)}</span>` : ''}</div>`;
 };
+const ligneTfe = e => `<div class="op cours tfe">${quand(e.d)}<button class="txt" data-a="voir-tfe" data-v="${e.id}"><span class="etq">TFE${e.r ? ' à rendre' : ''}</span><span class="n">${esc(e.nom)}</span><span class="petit">${[horaire(e), faites(e) + ' sur ' + e.pas.length + (e.pas.length > 1 ? ' étapes faites' : ' étape faite')].filter(Boolean).join(' · ')}</span></button></div>`;
 const ligneConge = (g, d, long) => {
   const auj = iso(maintenant()), p = g.f < auj, r = long && g.long && reprise(g);
   return `<div class="op cours conge${long && p ? ' fait' : ''}">${quand(d)}<span class="txt"><span class="n">${g.long ? esc(g.nom) : 'Pas de cours'}</span><span class="petit">${periode(g)}${!g.long && g.nom !== 'Pas de cours' ? ', ' + esc(g.nom.charAt(0).toLowerCase() + g.nom.slice(1)) : ''}</span>${r ? `<span class="petit">reprise le ${jourLong(r.d)}</span>` : ''}</span>${long && !p ? `<span class="jx">${g.d <= auj ? 'en ce moment' : dans(g.d)}</span>` : ''}</div>`;
 };
 const marque = '<div class="marque-ligne"><div class="marque">CALENDRIER ÉCOLE</div><button class="points" data-a="menu" aria-label="Réglages"><i></i><i></i><i></i></button></div>';
 
-/* ---------- les 3 pages ---------- */
+/* ---------- les pages ---------- */
 function pageCalendrier() {
   const auj = iso(maintenant());
   const suite = C.find(c => !fini(c));
@@ -103,8 +117,12 @@ function pageCalendrier() {
       <div class="prochain">${esc(suite.nom)}</div><div class="sous">${maj(jourLong(suite.d))}, ${horaire(suite)}</div>
       ${ap ? `<div class="sous serre">puis ${esc(ap.nom)}, à ${heure(ap.a)}</div>` : ''}
       <div class="compte">${encours ? 'jusqu’à ' + heure(suite.z) : ecart(suite.d) === 0 ? 'ce soir' : dans(suite.d)}</div></div></div>`;
+  } else if (prochaineTfe()) {
+    const t = prochaineTfe();
+    carte = `<div class="carte"><div class="in"><div class="label">MON TFE</div><div class="prochain">${esc(t.nom)}</div><div class="sous">${t.d ? maj(jourLong(t.d)) + (t.a ? ', ' + horaire(t) : '') : 'En septembre'}</div><div class="compte">${t.d ? dans(t.d) : 'date à venir'}</div></div></div>`;
   } else carte = '<div class="carte"><div class="in"><div class="prochain">Année terminée</div><div class="sous">Tous tes cours sont passés. Bravo !</div></div></div>';
   const ex = examens().find(e => !examenPasse(e));
+  const tf = suite && prochaineTfe();
   const der = passes().filter(fini).pop();
   const rappel = der && !S.p[der.id] && ecart(der.d) > -8 ? `<div class="lien-rappel"><button data-a="onglet" data-v="presences">Étais-tu au cours ${ecart(der.d) === 0 ? 'de ce soir' : 'de ' + jourLong(der.d)} ? ›</button></div>` : '';
   const vac = suite && !commence(suite) && conge(auj);
@@ -112,23 +130,23 @@ function pageCalendrier() {
   const mo = V.mois, d1 = midi(mo + '-01'), nb = new Date(d1.getFullYear(), d1.getMonth() + 1, 0).getDate(), creux = (d1.getDay() + 6) % 7;
   let cases = 'LMMJVSD'.split('').map(l => `<i>${l}</i>`).join('') + '<span></span>'.repeat(creux);
   for (let j = 1; j <= nb; j++) {
-    const d = mo + '-' + deux(j), l = duJour(d), cours = l.filter(o => o.t === 'cours'), g = conge(d), exam = l.some(o => o.t === 'examen' || estExamen(o.c));
+    const d = mo + '-' + deux(j), l = duJour(d), cours = l.filter(o => o.t === 'cours'), g = conge(d), exam = l.some(o => o.t === 'examen' || (o.t === 'cours' && estExamen(o.c))), tfe = l.some(o => o.t === 'tfe');
     const la = cours.length && cours.every(o => S.p[o.c.id] === 1);
-    cases += `<button data-a="jour" data-v="${d}" class="${[g ? 'vac' : '', g && (d === g.d || j === 1 || midi(d).getDay() === 1) ? 'vd' : '', g && (d === g.f || j === nb || midi(d).getDay() === 0) ? 'vf' : '', l.length ? 'plein' : '', exam ? 'exa' : '', d === auj ? 'auj' : '', d === V.jour ? 'choisi' : ''].join(' ').trim()}" aria-label="${jourLong(d)}${exam ? ', examen' : l.length ? ', cours' : g ? ', ' + esc(g.nom) : ''}"><b>${j}</b><span class="pts">${cours.length ? `<i class="${la ? 'la' : 'c'}"></i>` : ''}</span></button>`;
+    cases += `<button data-a="jour" data-v="${d}" class="${[g ? 'vac' : '', g && (d === g.d || j === 1 || midi(d).getDay() === 1) ? 'vd' : '', g && (d === g.f || j === nb || midi(d).getDay() === 0) ? 'vf' : '', l.length ? 'plein' : '', exam ? 'exa' : '', d === auj ? 'auj' : '', d === V.jour ? 'choisi' : ''].join(' ').trim()}" aria-label="${jourLong(d)}${exam ? ', examen' : cours.length ? ', cours' : g ? ', ' + esc(g.nom) : ''}${tfe ? ', TFE' : ''}"><b>${j}</b><span class="pts">${cours.length ? `<i class="${la ? 'la' : 'c'}"></i>` : ''}${tfe ? '<i class="t"></i>' : ''}</span></button>`;
   }
   const jours = V.jour ? [V.jour] : Array.from({ length: nb }, (_, i) => mo + '-' + deux(i + 1));
-  const items = jours.flatMap(duJour);
+  const items = jours.flatMap(duJour).filter(o => o.t !== 'tfe');
   const liste = jours.map((d, i) => {
     const g = conge(d);
-    return (g && (g.d === d || i === 0) ? ligneConge(g, d) : '') + duJour(d).map(o => o.t === 'cours' ? ligneCours(o.c) : ligneExamen(o.e)).join('');
+    return (g && (g.d === d || i === 0) ? ligneConge(g, d) : '') + duJour(d).map(o => o.t === 'cours' ? ligneCours(o.c) : o.t === 'tfe' ? ligneTfe(o.e) : ligneExamen(o.e)).join('');
   }).join('');
   const pied = V.jour
     ? `<div class="boutons"><button class="btn" data-a="nouvel-examen" data-v="${V.jour}">+ EXAMEN CE JOUR-LÀ</button><button class="btn gris" data-a="tout-le-mois">TOUT LE MOIS</button></div>` : '';
-  return `${marque}${installer()}${carte}${enConge}${ex && !(suite && ex.id === suite.id) ? `<button class="prochain-ex" data-a="onglet" data-v="examens">Prochain examen ${dans(ex.d)}<br><b>${esc(ex.nom)}</b></button>` : ''}${rappel}
+  return `${marque}${installer()}${carte}${enConge}${ex && !(suite && ex.id === suite.id) ? `<button class="prochain-ex" data-a="onglet" data-v="examens">Prochain examen ${dans(ex.d)}<br><b>${esc(ex.nom)}</b></button>` : ''}${tf ? `<button class="prochain-ex tfe-l" data-a="voir-tfe" data-v="${tf.id}">TFE ${tf.d ? dans(tf.d) : 'en septembre'}<br><b>${esc(tf.nom)}</b></button>` : ''}${rappel}
     <div class="section"><div class="nav"><button class="fl" data-a="mois" data-v="-1" aria-label="Mois précédent">‹</button><span class="script">${maj(moisLong(mo))}</span><button class="fl" data-a="mois" data-v="1" aria-label="Mois suivant">›</button></div></div>
     <div class="cal ecole">${cases}</div>
-    <div class="legende"><span><i class="c"></i>cours</span><span><i class="la"></i>j’étais là</span><span><i class="ex"></i>examen</span><span><i class="vc"></i>pas de cours</span></div>
-    <div class="liste"><div class="entete"><span>${V.jour ? maj(jourLong(V.jour)) : 'Les cours ' + (/^[ao]/.test(MOIS[d1.getMonth()]) ? 'd’' : 'de ') + MOIS[d1.getMonth()]}</span><span class="v">${V.jour ? '' : items.length || ''}</span></div>${liste || `<div class="vide">${V.jour ? 'Pas de cours ce jour-là.' : 'Pas de cours ce mois-ci.'}</div>`}</div>${pied}`;
+    <div class="legende"><span><i class="c"></i>cours</span><span><i class="la"></i>j’étais là</span><span><i class="ex"></i>examen</span><span><i class="t"></i>TFE</span><span><i class="vc"></i>pas de cours</span></div>
+    <div class="liste"><div class="entete"><span>${V.jour ? maj(jourLong(V.jour)) : liste && !items.length ? 'Ce mois-ci' : 'Les cours ' + (/^[ao]/.test(MOIS[d1.getMonth()]) ? 'd’' : 'de ') + MOIS[d1.getMonth()]}</span><span class="v">${V.jour ? '' : items.length || ''}</span></div>${liste || `<div class="vide">${V.jour ? 'Pas de cours ce jour-là.' : 'Pas de cours ce mois-ci.'}</div>`}</div>${pied}`;
 }
 
 function pagePresences() {
@@ -170,6 +188,27 @@ function pageExamens() {
     <div class="note">Dates soulignées sur ton horaire du 23 septembre 2026 : sauf exception, l’examen tombe à la dernière séance du cours. Si une date change, touche l’examen.</div>`;
 }
 
+function pageTfe() {
+  const l = echeances(), pr = prochaineTfe(), total = l.reduce((s, e) => s + e.pas.length, 0), fait = l.reduce((s, e) => s + faites(e), 0), pc = Math.round(fait / total * 100), n = S.t.pages;
+  const retard = l.filter(e => e.r && tfePasse(e) && !complet(e));
+  const carte = pr ? `<div class="carte"><div class="in"><div class="label">PROCHAINE ÉCHÉANCE</div><div class="prochain">${esc(pr.nom)}</div><div class="sous">${pr.d ? maj(jourLong(pr.d)) + (pr.a ? ', ' + horaire(pr) : '') : 'En septembre'}</div><div class="compte">${pr.d ? dans(pr.d) : 'date à venir'}</div></div></div>`
+    : '<div class="carte"><div class="in"><div class="prochain">TFE terminé</div><div class="sous">Tu l’as défendu. Bravo !</div></div></div>';
+  const bloc = e => {
+    const o = V.tfe[e.id] !== undefined ? V.tfe[e.id] : pr && pr.id === e.id, k = faites(e), ok = complet(e), p = tfePasse(e);
+    const etat = ok ? 'fait' : p ? 'à finir' : e.d ? dans(e.d) : '';
+    return `<div class="op cours tfe ech${ok ? ' fait' : ''}">${e.d ? quand(e.d) : '<span class="quand"><b>…</b><i>sept.</i></span>'}<button class="txt" data-a="ech" data-v="${e.id}" aria-expanded="${!!o}">${e.r ? '<span class="etq">À rendre</span>' : ''}<span class="n">${esc(e.nom)}</span><span class="petit">${e.d ? MOIS[midi(e.d).getMonth()] : 'date à venir'} · ${k} sur ${e.pas.length}</span></button><span class="jx">${etat}</span></div>${o ? `<div class="info-t">${esc(e.info)}</div>${e.pas.map(([id, t]) => { const v = !!S.t.f[id]; return `<div class="op etape${v ? ' faite' : ''}"><button class="txt" data-a="pas" data-v="${e.id}|${id}" tabindex="-1"><span class="n">${esc(t)}</span></button><button class="rond ${v ? 'ok' : ''}" role="checkbox" aria-checked="${v}" aria-label="${esc(t)}" data-a="pas" data-v="${e.id}|${id}">${v ? COCHE : ''}</button></div>`; }).join('')}${e.id === 'defense' ? `<div class="boutons"><button class="btn" data-a="defense">${S.t.def ? 'CHANGER LA DATE' : 'NOTER MA DATE DE DÉFENSE'}</button></div>` : ''}` : ''}`;
+  };
+  return `${marque}<div class="tete"><div class="script">Mon <span class="cap">TFE</span></div></div>${carte}
+    ${retard.length ? `<div class="intro rouge">À finir : ${retard.map(e => esc(e.nom)).join(', ')}.</div>` : ''}
+    <div class="section"><div class="script">Ma progression</div></div>
+    <div class="avance"><div class="montant">${pc}<span class="u">%</span></div><div class="sous">${fait} ${fait > 1 ? 'étapes faites' : 'étape faite'} sur ${total}</div><div class="barre"><i style="width:${pc}%"></i></div></div>
+    <div class="liste"><div class="op ligne-t"><button class="txt" data-a="sujet"><span class="petit">Mon sujet</span><span class="n${S.t.sujet ? '' : ' pale'}">${S.t.sujet ? esc(S.t.sujet) : 'À écrire'}</span></button><span class="fleche">›</span></div>
+      <div class="op ligne-t"><span class="txt"><span class="n">Pages écrites</span><span class="petit">${n >= PAGES_MIN ? 'minimum de ' + PAGES_MIN + ' atteint' : PAGES_MIN + ' au minimum'}</span></span><span class="dose"><button data-a="pages" data-v="-1" aria-label="Une page de moins">−</button><span class="parts chiffre">${n}</span><button data-a="pages" data-v="1" aria-label="Une page de plus">+</button></span></div></div>
+    <div class="liste"><div class="entete"><span>Mes échéances</span><span class="v">${l.filter(complet).length} sur ${l.length}</span></div>${l.map(bloc).join('')}</div>
+    <div class="note">Touche une échéance pour voir ses étapes, puis le rond quand c’est fait.</div>
+    <div class="note serre">Mise en page demandée : police 11 ou 12, interligne 1,5. Pour réussir, il faut 60${NB}% au total${NB}: 160 points pour l’écrit, 240 pour la défense.</div>`;
+}
+
 function pageVacances() {
   const auj = iso(maintenant()), longues = G.filter(g => g.long), seuls = G.filter(g => !g.long);
   const ici = longues.find(g => g.d <= auj && g.f >= auj), suiv = longues.find(g => g.d > auj), r = ici && reprise(ici);
@@ -181,7 +220,7 @@ function pageVacances() {
     <div class="note">Dates lues sur ton horaire du 23 septembre 2026 : du lendemain de ton dernier cours à la veille de la reprise.</div>`;
 }
 
-const PAGES = { calendrier: ['Calendrier', pageCalendrier], presences: ['Présences', pagePresences], examens: ['Examens', pageExamens], vacances: ['Vacances', pageVacances] };
+const PAGES = { calendrier: ['Calendrier', pageCalendrier], presences: ['Présences', pagePresences], examens: ['Examens', pageExamens], tfe: ['TFE', pageTfe], vacances: ['Vacances', pageVacances] };
 function dessiner(haut) {
   $('#app').innerHTML = `<div class="page ${V.onglet}">${PAGES[V.onglet][1]()}</div>`;
   $('#tabs').innerHTML = Object.entries(PAGES).map(([k, [n]]) => `<button class="tab ${k === V.onglet ? 'actif' : ''}" data-a="onglet" data-v="${k}">${n}</button>`).join('');
@@ -222,12 +261,23 @@ function feuilleExamen(id, jour) {
     <div class="boutons"><button class="btn plein" data-a="ok-examen" data-v="${id || ''}">ENREGISTRER</button>${e.horaire ? (e.bouge ? `<button class="btn gris" data-a="remettre" data-v="${id}">REMETTRE AU ${midi(e.prevu).getDate()} ${MOIS[midi(e.prevu).getMonth()].toUpperCase()}</button>` : '') : id ? `<button class="btn gris" data-a="oter-examen" data-v="${id}">SUPPRIMER</button>` : ''}</div>
     ${id ? '' : `<div class="etiquette">ou choisis un cours</div><div class="choix">${autres.map(n => `<button class="btn" data-a="nom-examen" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`}`);
 }
+function feuilleSujet() {
+  ouvrir(`${tete('Mon sujet')}<div class="intro">Le thème de ton TFE, et la question à laquelle il répond.</div>
+    <div class="champ"><textarea class="v g" id="t-sujet" rows="5" maxlength="240" placeholder="Mon sujet et ma question">${esc(S.t.sujet)}</textarea></div>
+    <div class="boutons"><button class="btn plein" data-a="ok-sujet">ENREGISTRER</button></div>`);
+}
+function feuilleDefense() {
+  const f = S.t.def || { d: '', a: '' };
+  ouvrir(`${tete('Ma défense')}<div class="champ"><span class="k">Date</span><input class="v" id="t-date" type="date" value="${f.d}"></div>
+    <div class="champ"><span class="k">Heure</span><input class="v" id="t-heure" type="time" value="${f.a}"></div><div class="erreur" id="t-erreur"></div>
+    <div class="boutons"><button class="btn plein" data-a="ok-defense">ENREGISTRER</button>${S.t.def ? '<button class="btn gris" data-a="oter-defense">EFFACER LA DATE</button>' : ''}</div>`);
+}
 function feuilleMenu() {
   const base = 'webcal://' + (location.host || 'exemple.be') + location.pathname.replace(/[^/]*$/, '');
   const l = (t, p, a) => `<${a.startsWith('href') ? 'a' : 'button'} class="op ligne-menu" ${a}><span class="txt"><span class="n">${t}</span><span class="petit">${p}</span></span><span class="fleche">›</span></${a.startsWith('href') ? 'a' : 'button'}>`;
   ouvrir(`${tete('Réglages')}<div class="liste"><div class="entete"><span>Dans le Calendrier de l’iPhone</span></div>
     ${l('Ajouter mes cours', `Touche, puis «${NB}S’abonner${NB}»`, `href="${base}cours.ics"`)}${l('Ajouter mes examens', 'Dans un calendrier à part, en rouge', `href="${base}examens.ics"`)}${l('Ajouter mes vacances', 'Dans un calendrier à part, en doré', `href="${base}conges.ics"`)}
-    <div class="entete"><span>Mes coches et mes examens</span></div>
+    <div class="entete"><span>Mes coches, mes examens et mon TFE</span></div>
     ${l('Sauvegarder', 'Un fichier à garder dans Fichiers', 'data-a="sauver"')}${l('Restaurer', 'Reprendre une sauvegarde', 'data-a="restaurer"')}</div>
     <div class="note">Tout ce que tu coches reste sur ton téléphone.<br>Horaire du 23 septembre 2026. Version ${VERSION}.</div><input type="file" id="fichier" accept=".json,application/json" hidden>`);
 }
@@ -241,7 +291,7 @@ async function sauver() {
 function reprendre(texte) {
   let o; try { o = JSON.parse(texte); } catch (e) { o = null; }
   if (!o || o.appli !== 'calendrier-ecole') { message('Ce fichier n’est pas une sauvegarde de cette appli.'); return; }
-  demander('Remplacer tes coches et tes examens par ceux de la sauvegarde ?', 'REMPLACER', () => { S = propre(o); V.avant = null; garder(); fermer(); dessiner(); message('Sauvegarde reprise.'); });
+  demander('Remplacer tes coches, tes examens et ton TFE par ceux de la sauvegarde ?', 'REMPLACER', () => { S = propre(o); V.avant = null; garder(); fermer(); dessiner(); message('Sauvegarde reprise.'); });
 }
 
 /* ---------- gestes ---------- */
@@ -270,13 +320,22 @@ const FAIRE = {
   },
   remettre: v => { delete S.dep[v]; garder(); fermer(); dessiner(); message('Date de l’horaire remise.'); },
   'oter-examen': v => demander('Supprimer cet examen ?', 'SUPPRIMER', () => { S.ex = S.ex.filter(e => e.id !== v); garder(); fermer(); dessiner(); }),
+  ech: v => { const pr = prochaineTfe(), o = V.tfe[v] !== undefined ? V.tfe[v] : !!pr && pr.id === v; V.tfe[v] = !o; dessiner(); },
+  pas: v => { const [e, id] = v.split('|'); if (S.t.f[id]) delete S.t.f[id]; else S.t.f[id] = 1; V.tfe[e] = true; garder(); dessiner(); if (complet(TFE.find(x => x.id === e))) message('Échéance prête. Bravo !'); },
+  pages: v => { S.t.pages = Math.max(0, Math.min(500, S.t.pages + Number(v))); garder(); dessiner(); },
+  'voir-tfe': v => { V.onglet = 'tfe'; V.avant = null; V.tfe = { [v]: true }; dessiner(true); },
+  sujet: () => feuilleSujet(),
+  'ok-sujet': () => { S.t.sujet = $('#t-sujet').value.replace(/\s+/g, ' ').trim().slice(0, 240); garder(); fermer(); dessiner(); },
+  defense: () => feuilleDefense(),
+  'ok-defense': () => { const d = $('#t-date').value; if (!d) { $('#t-erreur').textContent = 'Choisis la date.'; return; } S.t.def = { d, a: $('#t-heure').value }; V.tfe.defense = true; garder(); fermer(); dessiner(); message('Défense notée pour ' + jourLong(d) + '.'); },
+  'oter-defense': () => { S.t.def = null; V.tfe.defense = true; garder(); fermer(); dessiner(); },
   menu: () => feuilleMenu(), fermer: () => fermer(), sauver: () => sauver(), restaurer: () => $('#fichier').click()
 };
 /* Pendant les congés, le calendrier s'ouvre sur le mois du prochain cours */
 const moisUtile = () => {
   const auj = iso(maintenant()), mo = auj.slice(0, 7);
   if (C.some(c => c.d >= auj && c.d.startsWith(mo)) || examens().some(e => e.d >= auj && e.d.startsWith(mo))) return mo;
-  const s = C.find(c => c.d > auj); return s ? s.d.slice(0, 7) : mo;
+  const s = C.find(c => c.d > auj); const t = prochaineTfe(); return s ? s.d.slice(0, 7) : t && t.d ? t.d.slice(0, 7) : mo;
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && FAIRE[b.dataset.a]) FAIRE[b.dataset.a](b.dataset.v); });
 document.addEventListener('change', e => { if (e.target.id === 'fichier' && e.target.files[0]) e.target.files[0].text().then(reprendre); });
@@ -287,11 +346,13 @@ document.addEventListener('visibilitychange', () => { if (document.hidden || V.f
 /* ---------- départ ---------- */
 if (Q.has('photo')) document.body.classList.add('photo');
 if (Q.get('demo') === 'coches') { passes().forEach((c, i) => { if (i % 9 !== 4) S.p[c.id] = 1; else if (i === 13) S.p[c.id] = 2; }); }
+if (Q.get('demo') === 'tfe') S.t = { f: { sujet: 1, promoteur: 1, valide: 1 }, pages: 4, sujet: 'Exemple de sujet', def: null };
 lire();
 vuLe = iso(maintenant());
 V.mois = Q.get('mois') || moisUtile(); V.jour = Q.get('j') || ''; V.vue = Q.get('vue') || 'date'; V.onglet = PAGES[Q.get('onglet')] ? Q.get('onglet') : 'calendrier';
 dessiner(true);
-if (Q.get('ouvre') === 'cours') feuilleCours(Q.get('id')); else if (Q.get('ouvre') === 'examen') feuilleExamen(Q.get('id') || ''); else if (Q.get('ouvre') === 'menu') feuilleMenu();
+if (Q.get('tfe')) { V.tfe = { [Q.get('tfe')]: true }; dessiner(true); }
+if (Q.get('ouvre') === 'sujet') feuilleSujet(); else if (Q.get('ouvre') === 'defense') feuilleDefense(); else if (Q.get('ouvre') === 'cours') feuilleCours(Q.get('id')); else if (Q.get('ouvre') === 'examen') feuilleExamen(Q.get('id') || ''); else if (Q.get('ouvre') === 'menu') feuilleMenu();
 /* Une nouvelle version s'affiche d'elle-même dès qu'elle est arrivée, sauf si une feuille est ouverte */
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const avait = !!navigator.serviceWorker.controller; let fait = false;

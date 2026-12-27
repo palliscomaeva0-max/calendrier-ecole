@@ -34,3 +34,12 @@
 .nom-cours { margin:20px 30px 0; text-align:center; font-family:'Bodoni Moda', serif; font-size:26px; line-height:1.25; font-variation-settings:'opsz' 18; color:var(--bx); text-wrap:balance; } .nom-cours.rouge-n { color:var(--exam); } .nom-cours + .champ { margin-top:18px; }
 .ligne-menu { width:100%; } .ligne-menu .txt span { display:block; }
 .astuce { margin:22px 30px 0; padding:14px 16px; border:1px solid var(--or); text-align:center; font-size:15.5px; line-height:1.45; }
+
+/* TFE : échéances en bordeaux, étapes à cocher, repère en losange dans le calendrier (le rouge reste aux examens) */
+.cal.ecole .pts i.t, .legende i.t { width:7px; height:7px; border-radius:0; background:#FFFFFF; border:1px solid var(--bx); transform:rotate(45deg); }
+.op.tfe .etq, .op.tfe .n { color:var(--bx); } .op.tfe .n { font-weight:500; } .op.tfe .jx { color:var(--bx); } .script .cap { font-family:'Bodoni Moda', serif; font-size:.68em; letter-spacing:.06em; font-variation-settings:'opsz' 24; margin-left:2px; } .prochain-ex.tfe-l { color:var(--bx); margin-top:8px; }
+.op.ech.fait .n, .op.ech.fait .etq, .op.ech.fait .quand b, .op.ech.fait .jx { color:var(--mute); }
+.avance { text-align:center; margin-top:2px; } .avance .barre { margin:16px 64px 0; } .avance .sous { margin-top:6px; }
+.info-t { padding:10px 0 10px 52px; font-size:15px; line-height:1.45; color:var(--mute); border-bottom:1px solid var(--hair); }
+.etape { padding-left:52px; } .etape .n { font-size:16px; } .etape.faite .n { color:var(--mute); }
+.ligne-t .txt span { display:block; } .ligne-t .n { overflow-wrap:anywhere; } .champ textarea.v { font:inherit; font-size:17px; color:inherit; border-radius:0; resize:none; line-height:1.45; }
