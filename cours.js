@@ -85,13 +85,12 @@ const COURS = [
 ];
 /* premier jour, dernier jour, nom */
 const CONGES = [
-  ['2026-10-26', '2026-11-01', 'Vacances de Toussaint'],
+  ['2026-10-21', '2026-11-01', 'Vacances de Toussaint'],
   ['2026-12-07', '2026-12-07', 'Pas de cours'],
-  ['2026-12-18', '2027-01-03', 'Vacances de Noël'],
-  ['2027-02-21', '2027-02-28', 'Vacances de Carnaval'],
-  ['2027-03-01', '2027-03-01', 'Pas de cours'],
+  ['2026-12-16', '2027-01-03', 'Vacances de Noël'],
+  ['2027-02-17', '2027-03-01', 'Vacances de Carnaval'],
   ['2027-03-29', '2027-03-29', 'Lundi de Pâques'],
-  ['2027-04-25', '2027-05-09', 'Vacances de printemps'],
+  ['2027-04-21', '2027-05-09', 'Vacances de printemps'],
   ['2027-05-17', '2027-05-17', 'Lundi de Pentecôte'],
   ['2027-06-07', '2027-06-07', 'Pas de cours']
 ];

@@ -2,7 +2,7 @@
    Tout ce que la personne coche ou ajoute reste sur son téléphone.
    Essais : ?photo&demo&jour=2027-01-05&heure=12:00&onglet=calendrier|presences|examens|vacances&mois=2027-02 */
 'use strict';
-const VERSION = '1.1';
+const VERSION = '1.2';
 const Q = new URLSearchParams(location.search);
 const CLE = Q.get('cle') || 'calendrier-ecole';
 const DEMO = Q.has('demo');
@@ -10,7 +10,7 @@ const NB = '\u00a0';
 const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
 const C = COURS.map(([d, a, z, m, n, x]) => ({ id: d + '-' + a.replace(':', ''), d, a, z, m, n, x: !!x, nom: NOMS[m] }));
-/* Vacances, jours fériés et soirs habituels sans cours : premier jour, dernier jour, nom */
+/* Périodes sans cours lues dans l'horaire : premier jour, dernier jour, nom */
 const G = CONGES.map(([d, f, nom]) => ({ d, f, nom, long: d !== f }));
 const TOTAL = C.reduce((s, c) => s + c.n, 0);
 const MINIMUM = Math.ceil(TOTAL * 2 / 3);
@@ -88,7 +88,7 @@ const ligneExamen = (e, long) => {
 };
 const ligneConge = (g, d, long) => {
   const auj = iso(maintenant()), p = g.f < auj, r = long && g.long && reprise(g);
-  return `<div class="op cours conge${long && p ? ' fait' : ''}">${quand(d)}<span class="txt"><span class="n">${esc(g.nom)}</span><span class="petit">${periode(g)}</span>${r ? `<span class="petit">reprise le ${jourLong(r.d)}</span>` : ''}</span>${long && !p ? `<span class="jx">${g.d <= auj ? 'en ce moment' : dans(g.d)}</span>` : ''}</div>`;
+  return `<div class="op cours conge${long && p ? ' fait' : ''}">${quand(d)}<span class="txt"><span class="n">${g.long ? esc(g.nom) : 'Pas de cours'}</span><span class="petit">${periode(g)}${!g.long && g.nom !== 'Pas de cours' ? ', ' + esc(g.nom.charAt(0).toLowerCase() + g.nom.slice(1)) : ''}</span>${r ? `<span class="petit">reprise le ${jourLong(r.d)}</span>` : ''}</span>${long && !p ? `<span class="jx">${g.d <= auj ? 'en ce moment' : dans(g.d)}</span>` : ''}</div>`;
 };
 const marque = '<div class="marque-ligne"><div class="marque">CALENDRIER ÉCOLE</div><button class="points" data-a="menu" aria-label="Réglages"><i></i><i></i><i></i></button></div>';
 
@@ -171,14 +171,14 @@ function pageExamens() {
 }
 
 function pageVacances() {
-  const auj = iso(maintenant()), av = G.filter(g => g.f >= auj), pa = G.filter(g => g.f < auj).reverse();
-  const ici = av.find(g => g.long && g.d <= auj), suiv = av.find(g => g.long && g.d > auj), r = ici && reprise(ici);
+  const auj = iso(maintenant()), longues = G.filter(g => g.long), seuls = G.filter(g => !g.long);
+  const ici = longues.find(g => g.d <= auj && g.f >= auj), suiv = longues.find(g => g.d > auj), r = ici && reprise(ici);
   const intro = ici ? `Pas de cours jusqu’au ${jourLong(ici.f)}.${r ? ` Reprise le ${jourLong(r.d)}.` : ''}` : suiv ? `Prochaines vacances ${dans(suiv.d)}.` : '';
   return `${marque}<div class="tete"><div class="script">Mes vacances</div></div>
     ${intro ? `<div class="intro">${intro}</div>` : ''}
-    <div class="liste"><div class="entete"><span>À venir</span></div>${av.map(g => ligneConge(g, g.d, true)).join('') || '<div class="vide">Plus de vacances avant la fin des cours.</div>'}</div>
-    ${pa.length ? `<div class="liste"><div class="entete"><span>Passées</span></div>${pa.map(g => ligneConge(g, g.d, true)).join('')}</div>` : ''}
-    <div class="note">Les vacances viennent du règlement 2026-2027 de ton centre. «${NB}Pas de cours${NB}» : un lundi où ton horaire du 23 septembre 2026 ne prévoit rien.</div>`;
+    <div class="liste"><div class="entete"><span>Périodes sans cours</span></div>${longues.map(g => ligneConge(g, g.d, true)).join('')}</div>
+    <div class="liste"><div class="entete"><span>Lundis sans cours</span></div>${seuls.map(g => ligneConge(g, g.d, true)).join('')}</div>
+    <div class="note">Dates lues sur ton horaire du 23 septembre 2026 : du lendemain de ton dernier cours à la veille de la reprise.</div>`;
 }
 
 const PAGES = { calendrier: ['Calendrier', pageCalendrier], presences: ['Présences', pagePresences], examens: ['Examens', pageExamens], vacances: ['Vacances', pageVacances] };
